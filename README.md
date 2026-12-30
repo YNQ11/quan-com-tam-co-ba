@@ -10,7 +10,7 @@ Game quản lý quán cơm tấm vỉa hè Sài Gòn, chơi ngay trên trình du
 - Sườn: tủ thịt → lò nướng (đừng để cháy) → nồi cơm. Thêm trứng ở bếp trứng, bì chả ở khay.
 - Kệ chờ giữa quầy: đặt tạm 2 món để lấy sau.
 - Bưng sai món: khách mất 20% kiên nhẫn. Đổ thùng rác: mất tiền nguyên liệu.
-- 3 ca sáng – trưa – tối khó dần, nâng cấp quán giữa các ca.
+- 4 ca sáng – trưa – chiều mưa – tối khó dần, nâng cấp quán giữa các ca.
 
 ## Chơi cùng bạn (2–4 người)
 1. Một người bấm **Chơi cùng bạn → Tạo phòng**, nhận mã 4 số.

@@ -38,7 +38,7 @@ export function createGfx({renderer,scene,camera,sun,hemi,isTouch}){
  const qs=new URLSearchParams(location.search).get('dohoa');
  let pref='auto';try{pref=localStorage.getItem(KEY)||'auto'}catch(e){}
  if(qs&&(TIER[qs]||qs==='auto'))pref=qs;if(!LABEL[pref])pref='auto';
- let tier=pref==='auto'?(isTouch?'vua':'cao'):pref,night=false,time=0,composer=null,bloom=null;
+ let tier=pref==='auto'?(isTouch?'vua':'cao'):pref,night=false,rain=false,time=0,composer=null,bloom=null;
 
  // phản chiếu môi trường: inox, đĩa sứ, mỡ bóng đều cần có gì đó để soi
  const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),.04).texture;pm.dispose();
@@ -80,7 +80,8 @@ export function createGfx({renderer,scene,camera,sun,hemi,isTouch}){
  const add=(geo,mat,x,y,z,cast=true)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;scene.add(m);return m};
  function std(name,color,roughness,metalness=0,env=.45){const m=new THREE.MeshStandardMaterial({color,roughness,metalness});m.name=name;envMats.set(m,env);return m}
 
- function shop(quan,monan,M,food,chars){
+ function shop(quan,monan,M,food,chars,walker){
+  dress(chars[3]);
   upgradeTree(quan);upgradeTree(monan);chars.forEach(upgradeTree);
   const boxes=[],ge=new THREE.Box3(),sz=new THREE.Vector3(),ce=new THREE.Vector3();
   quan.traverse(o=>{if(!o.isMesh)return;const n=o.name;
@@ -112,7 +113,7 @@ export function createGfx({renderer,scene,camera,sun,hemi,isTouch}){
    const s=M['SEAT_'+i],b2=blob(.75,.7,.5);b2.position.set(s.x,.013,Math.min(s.z,t.z+1));scene.add(b2)}
   for(const[x,z,w] of [[-7.6,-3.6,1.5],[8.4,-3.6,1.5],[-7.6,4.3,1.5],[5.4,-3.2,1.1]]){const b=blob(w,w,.5);b.position.set(x,.012,z);scene.add(b)}
   const row=blob(12.6,2.3,.55);row.position.set(-.6,.011,-3.1);scene.add(row);
-  world.build(quan,M,null,bulbs);
+  world.build(quan,M,walker,bulbs,blob);
   setQuality(tier);look(0)}
 
  // quầy: khối hộp -> thân bo góc + mặt bàn nhô ra + chân lùi vào + khe cửa thật + tay nắm
@@ -149,25 +150,47 @@ export function createGfx({renderer,scene,camera,sun,hemi,isTouch}){
   halo=new THREE.Points(g,new THREE.PointsMaterial({map:new THREE.CanvasTexture(c),size:.95,vertexColors:true,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));halo.renderOrder=4;scene.add(halo)}
 
  // ---------- ánh sáng theo ca
- function look(i){night=i===2;
-  hemi.intensity=night?.38:.62;hemi.color.set(night?'#7f94d8':'#ffffff');hemi.groundColor.set(night?'#5a3a28':'#b08a60');
-  if(night){sun.color.set('#8fa6ff');sun.intensity=.75}
-  sun.position.set(...[[-13,10.5,8],[-5,18,7],[-8,16,10]][i]);
+ function look(i){night=i===3;rain=i===2;const dusk=rain?.35:0;
+  hemi.intensity=night?.6:rain?.5:.62;hemi.color.set(night?'#93a4e0':rain?'#b9c9dc':'#ffffff');hemi.groundColor.set(night?'#5a3a28':'#b08a60');
+  if(night){sun.color.set('#8fa6ff');sun.intensity=1.1}
+  sun.position.set(...[[-13,10.5,8],[-5,18,7],[-4,18,9],[-8,16,10]][i]);
   world.look(i);
-  sun.shadow.radius=night?5:2.5;setEnv(night?.4:.85);
-  if(lampL){lampL.intensity=lampR.intensity=night?10:0}
-  for(const m of bulbMats)m.emissiveIntensity=night?1.9:.35;
-  if(halo){halo.material.opacity=night?.55:0;halo.visible=night}
-  if(signMat){signMat.emissive.set('#ffb21a');signMat.emissiveIntensity=night?.9:.12}}
+  sun.shadow.radius=night?5:2.5;setEnv(night?.5:rain?.55:.85);
+  if(lampL){lampL.intensity=lampR.intensity=night?14:rain?8:0}
+  for(const m of bulbMats)m.emissiveIntensity=night?1.9:rain?1.4:.35;
+  if(halo){halo.material.opacity=night?.55:dusk;halo.visible=night||rain}
+  if(signMat){signMat.emissive.set('#ffb21a');signMat.emissiveIntensity=night?.9:rain?.45:.12}}
 
  // ---------- chuyển động: người nghiêng theo quán tính bằng lò xo có giảm chấn
  function rig(holder,o){const tilt=new THREE.Group();tilt.add(o);holder.add(tilt);holder.add(blob(1.05,.95,.6));holder.children[1].position.y=.016;
   return{tilt,px:null,pz:0,pry:0,v:0,pitch:0,vp:0,roll:0,vr:0,yaw:0,dust:0}}
+ // ---------- trang phục
+ // shipper: mô hình gốc chỉ có một màu, tô lại theo xương: áo khoác cam, quần jean, giày, da, vạch phản quang
+ function dress(root){root.traverse(o=>{if(!o.isSkinnedMesh)return;const g=o.geometry,P=g.attributes.position,J=g.attributes.skinIndex,W=g.attributes.skinWeight,a=new Float32Array(P.count*3),c=new THREE.Color();
+   const C={ao:'#e8651a',quan:'#2c3f63',giay:'#23211f',da:'#d49a74',soc:'#f4f1dc',co:'#b84c10'};
+   for(let i=0;i<P.count;i++){let b=0,w=-1;for(let k=0;k<4;k++)if(W.getComponent(i,k)>w){w=W.getComponent(i,k);b=J.getComponent(i,k)}
+    const n=o.skeleton.bones[b].name,y=P.getY(i),z=Math.abs(P.getZ(i));let k='ao';
+    if(/Toe|Foot/.test(n)||y<.1)k='giay';else if(/Leg/.test(n)||(/Hips/.test(n)&&y<.98))k='quan';else if(/Hand/.test(n))k='da';else if(/Head|Neck/.test(n))k=y>1.47?'da':'co';
+    else if((y>1.12&&y<1.18&&z<.24)||(z>.42&&z<.48))k='soc';
+    c.set(C[k]);a[i*3]=c.r;a[i*3+1]=c.g;a[i*3+2]=c.b}
+   g.setAttribute('color',new THREE.BufferAttribute(a,3));const m=o.material.clone();m.name='ShipperAo';m.vertexColors=true;m.color.set('#ffffff');m.metalness=0;m.roughness=.7;o.material=m})}
+ const UMB=['#d8433b','#2f7fb8','#e9b32f','#3f9a6b','#8c5bb0','#e77aa0'];let umbN=0,umbGeo=null,bagGeo=null,coatGeo=null;
+ const nem=(geo,color)=>{const n=geo.attributes.position.count,c=new THREE.Color(color),a=new Float32Array(n*3);for(let i=0;i<n;i++){a[i*3]=c.r;a[i*3+1]=c.g;a[i*3+2]=c.b}geo.setAttribute('color',new THREE.BufferAttribute(a,3));return geo};
+ const umbMats=UMB.map(c=>new THREE.MeshStandardMaterial({color:c,vertexColors:true,roughness:.4,side:THREE.DoubleSide,flatShading:true}));
+ const coatMat=new THREE.MeshPhysicalMaterial({color:'#4a9fd8',transparent:true,opacity:.86,roughness:.35,clearcoat:.7,clearcoatRoughness:.2,side:THREE.DoubleSide});coatMat.envMapIntensity=.6;
+ const bagMat=new THREE.MeshPhysicalMaterial({color:'#2f8f5b',roughness:.55,clearcoat:.4,clearcoatRoughness:.3});bagMat.envMapIntensity=.5;
+ function coat(){if(!coatGeo)coatGeo=new THREE.LatheGeometry([[.1,1.5],[.2,1.44],[.29,1.32],[.36,1.02],[.45,.66]].map(p=>new THREE.Vector2(...p)),18);const m=new THREE.Mesh(coatGeo,coatMat);m.castShadow=true;return m}
+ function outfit(key,r){
+  if(/^khach/.test(key)){if(!umbGeo){const top=nem(new THREE.ConeGeometry(.72,.3,8,1,true).toNonIndexed(),'#ffffff').translate(0,2.28,0),pole=nem(new THREE.CylinderGeometry(.013,.013,1.05,6).toNonIndexed(),'#555555').translate(0,1.85,0);umbGeo=mergeGeometries([top,pole])}
+   r.umb=new THREE.Mesh(umbGeo,umbMats[umbN++%UMB.length]);r.umb.castShadow=true;r.umb.position.set(.12,0,.05);r.umb.visible=false;r.u=0;r.tilt.add(r.umb)}
+  if(key==='shipper'){if(!bagGeo)bagGeo=new RoundedBoxGeometry(.4,.42,.26,3,.04);const b=new THREE.Mesh(bagGeo,bagMat);b.position.set(0,1.2,-.3);b.castShadow=true;r.tilt.add(b);r.coat=coat();r.coat.visible=false;r.tilt.add(r.coat)}}
  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
  function move(holder,r,dt){if(!r||dt<=0)return;const p=holder.position,ry=holder.rotation.y;world.near(p);
   if(r.px===null){r.px=p.x;r.pz=p.z;r.pry=ry}
   const dx=p.x-r.px,dz=p.z-r.pz,dist=Math.hypot(dx,dz);r.px=p.x;r.pz=p.z;
   const sp=dist>1?0:Math.min(6,dist/dt),dy=wrap(ry-r.pry);r.pry=ry;
+  if(r.umb){const on=rain&&sp>.2?1:0;r.u+=(on-r.u)*Math.min(1,dt*(on?9:4));r.umb.visible=r.u>.03;r.umb.scale.set(Math.max(.12,r.u),1,Math.max(.12,r.u))}
+  if(r.coat)r.coat.visible=rain;
   if(reduce)return;
   const acc=(sp-r.v)/dt;r.v+=(sp-r.v)*Math.min(1,dt*14);
   r.yaw=Math.max(-2.4,Math.min(2.4,wrap(r.yaw-dy)));r.yaw*=Math.exp(-13*dt);
@@ -197,10 +220,10 @@ export function createGfx({renderer,scene,camera,sun,hemi,isTouch}){
  function watch(raw){if(pref!=='auto'||raw>.25){fN=fT=0;return}warm+=raw;if(warm<2)return;fN++;fT+=raw;if(fT<3)return;const fps=fN/fT;fN=fT=0;const i=ORDER.indexOf(tier);if(fps<38&&i<2){setQuality(ORDER[i+1]);warm=0}}
  function cycle(){const L=['auto',...ORDER];pref=L[(L.indexOf(pref)+1)%4];try{localStorage.setItem(KEY,pref)}catch(e){}warm=0;setQuality(pref==='auto'?(isTouch?'vua':'cao'):pref);return LABEL[pref]}
 
- function update(dt,cooking){time+=dt;world.update(dt);
+ function update(dt,cooking,prog){time+=dt;world.update(dt,prog||0);
   if(grillLight){const f=.82+.12*Math.sin(time*11)+.08*Math.sin(time*23.7+1.3),k=.45+.55*Math.min(1,cooking/2);grillLight.intensity=f*k*(night?6:1.6);coals.material.emissiveIntensity=f*k*(night?1.5:.55)}
   for(const d of dust)if(d.life>0){d.life-=dt;const k=Math.max(0,d.life/.45);d.m.scale.setScalar(.25+(1-k)*.4);d.m.material.opacity=k*.5}
   for(let i=pops.length-1;i>=0;i--){const q=pops[i];q.t+=dt;const u=Math.min(1,q.t/.28),e=1+.32*Math.sin(u*Math.PI*2.2)*(1-u)*(u<.25?-1:1)*.6;q.m.scale.set(q.s.x*(2-e),q.s.y*e,q.s.z*(2-e));if(u>=1){q.m.scale.copy(q.s);pops.splice(i,1)}}}
  function render(){if(composer&&night)composer.render();else renderer.render(scene,camera)}
- const api={shop,look,rig,move,pop,update,render,resize,watch,cycle,label:()=>LABEL[pref],info:()=>({tier,pref,night,bloom:!!composer,calls:renderer.info.render.calls,tris:renderer.info.render.triangles,programs:renderer.info.programs.length})};
+ const api={shop,look,rig,outfit,move,pop,update,render,resize,watch,cycle,label:()=>LABEL[pref],info:()=>({tier,pref,night,bloom:!!composer,calls:renderer.info.render.calls,tris:renderer.info.render.triangles,programs:renderer.info.programs.length})};
  window.__gfx=api;return api}
